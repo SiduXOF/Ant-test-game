@@ -1,3 +1,14 @@
+window.addEventListener('error', function (e) {
+  var box = document.getElementById('errBox');
+  if (!box) {
+    box = document.createElement('pre');
+    box.id = 'errBox';
+    box.style.cssText = 'position:fixed;bottom:50px;left:10px;right:10px;max-height:35vh;overflow:auto;background:#1a0000;color:#ff6b6b;border:1px solid #f66;padding:8px;font-size:12px;z-index:999999;';
+    document.body.appendChild(box);
+  }
+  box.textContent += (e.message || 'Error') + ' (' + (e.filename || '') + ':' + (e.lineno || '') + ')\n';
+});
+
 (function () {
   'use strict';
 
