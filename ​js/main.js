@@ -24,6 +24,11 @@ window.addEventListener('error', function (e) {
     var hud = new window.HUD(config, world);
     var ants = window.AntSystem ? new window.AntSystem(config, world) : null;
     if (ants && typeof ants.spawnInitial === 'function') ants.spawnInitial();
+    var errDiv = document.createElement('div');
+errDiv.style.cssText = 'position:fixed;top:90px;left:10px;right:10px;background:#222;color:#0f0;padding:6px;font-size:12px;z-index:999999;';
+errDiv.textContent = 'AntSystem: ' + typeof window.AntSystem + ' | ants: ' + (ants ? ants.count : 'null');
+document.body.appendChild(errDiv);
+
 
     var init = config.INITIAL_RESOURCES || {};
     var resources = {
