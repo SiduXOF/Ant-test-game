@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Colonia de Hormigas</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="gameCanvas"></canvas>
+
+  <header id="hud">
+    <div class="hud-group">
+      <div class="hud-item" title="Comida">
+        <span class="hud-icon">🍃</span>
+        <span class="hud-label">Comida</span>
+        <span class="hud-value" id="resFood">0</span>
+      </div>
+      <div class="hud-item" title="Quitina">
+        <span class="hud-icon">🛡️</span>
+        <span class="hud-label">Quitina</span>
+        <span class="hud-value" id="resChitin">0</span>
+      </div>
+      <div class="hud-item" title="Ácido">
+        <span class="hud-icon">🧪</span>
+        <span class="hud-label">Ácido</span>
+        <span class="hud-value" id="resAcid">0</span>
+      </div>
+      <div class="hud-item" title="Población">
+        <span class="hud-icon">🐜</span>
+        <span class="hud-label">Población</span>
+        <span class="hud-value" id="resPop">0/0</span>
+      </div>
+    </div>
+    <div class="hud-zone" id="zoneInfo">Zona desconocida</div>
+  </header>
+
+  <nav id="actionBar">
+    <button class="action-btn" id="btnGather" type="button" title="Recolectar [1]"><span>🍃</span><small>Recolectar</small></button>
+    <button class="action-btn" id="btnAttack" type="button" title="Atacar [2]"><span>⚔️</span><small>Atacar</small></button>
+    <button class="action-btn" id="btnBuild" type="button" title="Construir [3]"><span>🏗️</span><small>Construir</small></button>
+    <button class="action-btn" id="btnRecruit" type="button" title="Reclutar [4]"><span>🥚</span><small>Reclutar</small></button>
+    <button class="action-btn map-btn" id="openMapBtn" type="button" title="Abrir mapa [M]"><span>🗺️</span><small>Mapa [M]</small></button>
+  </nav>
+
+  <div id="minimapWrap">
+    <canvas id="minimap" width="180" height="180"></canvas>
+  </div>
+
+  <div id="worldMapModal" class="hidden" role="dialog" aria-modal="true" aria-label="Mapa del mundo">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2>Mapa del Mundo</h2>
+        <button id="closeMapBtn" type="button" aria-label="Cerrar mapa">✕</button>
+      </div>
+      <div class="modal-body">
+        <canvas id="worldMapCanvas" width="720" height="720"></canvas>
+        <aside class="legend">
+          <h3>Zonas</h3>
+          <ul>
+            <li data-zone="meadow"><i class="swatch sw-meadow"></i><b>Pradera del Nido</b><em>Peligro 1</em></li>
+            <li data-zone="spiderNest"><i class="swatch sw-spiderNest"></i><b>Nido de Arañas</b><em>Peligro 3</em></li>
+            <li data-zone="caves"><i class="swatch sw-caves"></i><b>Cuevas Subterráneas</b><em>Peligro 3</em></li>
+            <li data-zone="lavaLake"><i class="swatch sw-lavaLake"></i><b>Lago de Lava</b><em>Peligro 5</em></li>
+            <li data-zone="rockyShore"><i class="swatch sw-rockyShore"></i><b>Orilla Pedregosa</b><em>Peligro 4</em></li>
+          </ul>
+          <p class="legend-hint">Pulsa <kbd>M</kbd> o <kbd>Esc</kbd> para cerrar</p>
+        </aside>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
