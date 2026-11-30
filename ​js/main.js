@@ -11,6 +11,8 @@
     var canvas = document.getElementById('gameCanvas');
     var ctx = canvas.getContext('2d', { alpha: false });
     var hud = new window.HUD(config, world);
+    var ants = window.AntSystem ? new window.AntSystem(config, world) : null;
+    if (ants && typeof ants.spawnInitial === 'function') ants.spawnInitial();
 
     var init = config.INITIAL_RESOURCES || {};
     var resources = {
@@ -157,6 +159,8 @@
         revealTimer = 0;
         revealFog(false);
       }
+
+      if (ants) ants.update(dt, resources, null);
     }
 
     function drawFallbackWorld() {
@@ -192,6 +196,8 @@
       if (world && typeof world.render === 'function') world.render(ctx, camera);
       else if (world && typeof world.draw === 'function') world.draw(ctx, camera);
       else drawFallbackWorld();
+
+      if (ants) ants.render(ctx, camera, performance.now() / 1000);
 
       // Marcador del foco/explorador
       ctx.beginPath();
