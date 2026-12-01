@@ -3,7 +3,7 @@ window.addEventListener('error', function (e) {
   if (!box) {
     box = document.createElement('pre');
     box.id = 'errBox';
-    box.style.cssText = 'position:fixed;bottom:50px;left:10px;right:10px;max-height:35vh;overflow:auto;background:#1a0000;color:#ff6b6b;border:1px solid #f66;padding:8px;font-size:12px;z-index:999999;';
+    box.style.cssText = 'position:fixed;bottom:160px;left:10px;right:10px;max-height:30vh;overflow:auto;background:#1a0000;color:#ff6b6b;border:1px solid #f66;padding:8px;font-size:12px;z-index:999999;';
     document.body.appendChild(box);
   }
   box.textContent += (e.message || 'Error') + ' (' + (e.filename || '') + ':' + (e.lineno || '') + ')\n';
@@ -14,21 +14,16 @@ window.addEventListener('error', function (e) {
 
   function start() {
     var config = window.GAME_CONFIG || {};
-    var world = window.World;
-    var WORLD_SIZE = config.WORLD_SIZE || 8000;
+    var world = typeof window.World === 'function' ? new window.World(config) : window.World;
+    var WORLD_SIZE = config.WORLD_SIZE || (world && world.size) || 8000;
     var MIN_ZOOM = 0.35;
     var MAX_ZOOM = 2.0;
 
     var canvas = document.getElementById('gameCanvas');
     var ctx = canvas.getContext('2d', { alpha: false });
     var hud = new window.HUD(config, world);
-    var ants = window.AntSystem ? new window.AntSystem(config, world) : null;
+    var ants = typeof window.AntSystem === 'function' ? new window.AntSystem(config, world) : null;
     if (ants && typeof ants.spawnInitial === 'function') ants.spawnInitial();
-    var errDiv = document.createElement('div');
-errDiv.style.cssText = 'position:fixed;top:90px;left:10px;right:10px;background:#222;color:#0f0;padding:6px;font-size:12px;z-index:999999;';
-errDiv.textContent = 'AntSystem: ' + typeof window.AntSystem + ' | ants: ' + (ants ? ants.count : 'null');
-document.body.appendChild(errDiv);
-
 
     var init = config.INITIAL_RESOURCES || {};
     var resources = {
@@ -36,7 +31,7 @@ document.body.appendChild(errDiv);
       chitin: init.chitin || 0,
       acid: init.acid || 0,
       pop: init.pop || 0,
-      maxPop: init.maxPop || 0
+      maxPop: init.maxPop || 100
     };
 
     var nest = config.NEST_POS || config.NEST || (world && world.nest) || { x: 1800, y: 1800 };
@@ -45,12 +40,23 @@ document.body.appendChild(errDiv);
     var lastReveal = { x: -1e9, y: -1e9 };
     var revealTimer = 0;
 
-    // camera.x/y = centro de la vista en coordenadas de mundo; w/h = tamaño visible en mundo.
-    var camera = { x: nest.x, y: nest.y, zoom: 1, w: 0, h: 0, tx: nest.x, ty: nest.y, tz: 1 };
-    var vel = { x: 0, y: 0 };
     var viewW = window.innerWidth;
     var viewH = window.innerHeight;
     var dpr = 1;
+
+    var camera = {
+      x: nest.x,
+      y: nest.y,
+      zoom: 1,
+      w: viewW,
+      h: viewH,
+      width: viewW,
+      height: viewH,
+      tx: nest.x,
+      ty: nest.y,
+      tz: 1
+    };
+    var vel = { x: 0, y: 0 };
 
     function resize() {
       viewW = window.innerWidth;
@@ -60,6 +66,8 @@ document.body.appendChild(errDiv);
       canvas.height = Math.floor(viewH * dpr);
       canvas.style.width = viewW + 'px';
       canvas.style.height = viewH + 'px';
+      camera.width = viewW;
+      camera.height = viewH;
     }
     window.addEventListener('resize', resize);
     resize();
@@ -91,17 +99,17 @@ document.body.appendChild(errDiv);
     window.addEventListener('keyup', function (e) { keys[e.code] = false; });
     window.addEventListener('blur', function () { keys = Object.create(null); });
 
-    // Arrastre con botón central o derecho
+    // Arrastre táctil y con ratón
     var dragging = false;
     var lastX = 0;
     var lastY = 0;
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     canvas.addEventListener('mousedown', function (e) {
-      if (e.button === 1 || e.button === 2) {
+      if (e.button === 0 || e.button === 1 || e.button === 2) {
         dragging = true;
         lastX = e.clientX;
         lastY = e.clientY;
-        e.preventDefault();
+        if (e.button !== 0) e.preventDefault();
       }
     });
     window.addEventListener('mousemove', function (e) {
@@ -117,9 +125,37 @@ document.body.appendChild(errDiv);
       vel.x = 0;
       vel.y = 0;
     });
-    window.addEventListener('mouseup', function (e) {
-      if (e.button === 1 || e.button === 2) dragging = false;
+    window.addEventListener('mouseup', function () {
+      dragging = false;
     });
+
+    canvas.addEventListener('touchstart', function (e) {
+      if (e.touches.length === 1) {
+        dragging = true;
+        lastX = e.touches[0].clientX;
+        lastY = e.touches[0].clientY;
+        vel.x = 0;
+        vel.y = 0;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', function (e) {
+      if (!dragging || e.touches.length !== 1) return;
+      var tx = e.touches[0].clientX;
+      var ty = e.touches[0].clientY;
+      var dx = tx - lastX;
+      var dy = ty - lastY;
+      lastX = tx;
+      lastY = ty;
+      camera.tx = clamp(camera.tx - dx / camera.zoom, 0, WORLD_SIZE);
+      camera.ty = clamp(camera.ty - dy / camera.zoom, 0, WORLD_SIZE);
+      camera.x = camera.tx;
+      camera.y = camera.ty;
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', function () {
+      dragging = false;
+    }, { passive: true });
 
     // Zoom con rueda, anclado al cursor
     canvas.addEventListener('wheel', function (e) {
@@ -137,6 +173,14 @@ document.body.appendChild(errDiv);
       camera.tx = camera.x;
       camera.ty = camera.y;
     }, { passive: false });
+
+    // Botón de mapa en móvil/táctil
+    var openMapBtn = document.getElementById('openMapBtn');
+    if (openMapBtn && hud && typeof hud.toggleWorldMap === 'function') {
+      openMapBtn.addEventListener('click', function () {
+        hud.toggleWorldMap();
+      });
+    }
 
     // Selección desde el mapa completo
     hud.onSelectWorldPosition = function (wx, wy) {
@@ -167,6 +211,8 @@ document.body.appendChild(errDiv);
       camera.y += (camera.ty - camera.y) * s;
       camera.w = viewW / camera.zoom;
       camera.h = viewH / camera.zoom;
+      camera.width = viewW;
+      camera.height = viewH;
 
       focus.x = camera.tx;
       focus.y = camera.ty;
@@ -179,50 +225,31 @@ document.body.appendChild(errDiv);
       if (ants) ants.update(dt, resources, null);
     }
 
-    function drawFallbackWorld() {
-      ctx.fillStyle = '#2a3b22';
-      ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
-      var step = 200;
-      var x0 = Math.max(0, Math.floor((camera.x - camera.w / 2) / step) * step);
-      var x1 = Math.min(WORLD_SIZE, camera.x + camera.w / 2);
-      var y0 = Math.max(0, Math.floor((camera.y - camera.h / 2) / step) * step);
-      var y1 = Math.min(WORLD_SIZE, camera.y + camera.h / 2);
-      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-      ctx.lineWidth = 1 / camera.zoom;
-      ctx.beginPath();
-      for (var x = x0; x <= x1; x += step) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
-      for (var y = y0; y <= y1; y += step) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
-      ctx.stroke();
-      hud.drawZones(ctx, 1, true);
-      ctx.beginPath();
-      ctx.arc(nest.x, nest.y, 40, 0, Math.PI * 2);
-      ctx.fillStyle = '#e0b040';
-      ctx.fill();
-      var fog = hud.getFogCanvas();
-      if (fog) ctx.drawImage(fog, 0, 0, WORLD_SIZE, WORLD_SIZE);
-    }
-
-    function render() {
+    function render(nowSec) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#0b100b';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.setTransform(dpr * camera.zoom, 0, 0, dpr * camera.zoom,
-        dpr * (viewW / 2 - camera.x * camera.zoom),
-        dpr * (viewH / 2 - camera.y * camera.zoom));
-      if (world && typeof world.render === 'function') world.render(ctx, camera);
-      else if (world && typeof world.draw === 'function') world.draw(ctx, camera);
-      else drawFallbackWorld();
 
-      if (ants) ants.render(ctx, camera, performance.now() / 1000);
+      if (world && typeof world.renderTerrain === 'function' && typeof world.renderFog === 'function') {
+        world.renderTerrain(ctx, camera, nowSec);
+        ctx.save();
+        ctx.translate(viewW * 0.5, viewH * 0.5);
+        ctx.scale(camera.zoom, camera.zoom);
+        ctx.translate(-camera.x, -camera.y);
+        if (ants) ants.render(ctx, camera, nowSec);
+        ctx.beginPath();
+        ctx.arc(focus.x, focus.y, 10 / camera.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff4040';
+        ctx.fill();
+        ctx.lineWidth = 2 / camera.zoom;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.restore();
+        world.renderFog(ctx, camera);
+      } else if (world && typeof world.render === 'function') {
+        world.render(ctx, camera, nowSec);
+      }
 
-      // Marcador del foco/explorador
-      ctx.beginPath();
-      ctx.arc(focus.x, focus.y, 10 / camera.zoom, 0, Math.PI * 2);
-      ctx.fillStyle = '#ff4040';
-      ctx.fill();
-      ctx.lineWidth = 2 / camera.zoom;
-      ctx.strokeStyle = '#ffffff';
-      ctx.stroke();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
     }
 
@@ -235,7 +262,7 @@ document.body.appendChild(errDiv);
       if (dt < 0) dt = 0;
 
       update(dt);
-      render();
+      render(now / 1000);
 
       var zone = world && typeof world.getZoneAt === 'function' ? world.getZoneAt(focus.x, focus.y) : null;
       hud.updateResources(resources, zone);
