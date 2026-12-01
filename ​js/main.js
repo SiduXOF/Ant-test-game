@@ -1,14 +1,3 @@
-window.addEventListener('error', function (e) {
-  var box = document.getElementById('errBox');
-  if (!box) {
-    box = document.createElement('pre');
-    box.id = 'errBox';
-    box.style.cssText = 'position:fixed;bottom:160px;left:10px;right:10px;max-height:30vh;overflow:auto;background:#1a0000;color:#ff6b6b;border:1px solid #f66;padding:8px;font-size:12px;z-index:999999;';
-    document.body.appendChild(box);
-  }
-  box.textContent += (e.message || 'Error') + ' (' + (e.filename || '') + ':' + (e.lineno || '') + ')\n';
-});
-
 (function () {
   'use strict';
 
@@ -22,8 +11,10 @@ window.addEventListener('error', function (e) {
     var canvas = document.getElementById('gameCanvas');
     var ctx = canvas.getContext('2d', { alpha: false });
     var hud = new window.HUD(config, world);
-    var ants = typeof window.AntSystem === 'function' ? new window.AntSystem(config, world) : null;
-    if (ants && typeof ants.spawnInitial === 'function') ants.spawnInitial();
+
+    // 1. Instanciar AntSystem y generar población inicial
+    var ants = window.AntSystem ? new window.AntSystem(config, world) : null;
+    if (ants) ants.spawnInitial();
 
     var init = config.INITIAL_RESOURCES || {};
     var resources = {
@@ -31,7 +22,7 @@ window.addEventListener('error', function (e) {
       chitin: init.chitin || 0,
       acid: init.acid || 0,
       pop: init.pop || 0,
-      maxPop: init.maxPop || 100
+      maxPop: init.maxPop || 0
     };
 
     var nest = config.NEST_POS || config.NEST || (world && world.nest) || { x: 1800, y: 1800 };
@@ -44,6 +35,7 @@ window.addEventListener('error', function (e) {
     var viewH = window.innerHeight;
     var dpr = 1;
 
+    // camera.x/y = centro de la vista en coordenadas de mundo; w/h = tamaño visible en mundo.
     var camera = {
       x: nest.x,
       y: nest.y,
@@ -99,17 +91,17 @@ window.addEventListener('error', function (e) {
     window.addEventListener('keyup', function (e) { keys[e.code] = false; });
     window.addEventListener('blur', function () { keys = Object.create(null); });
 
-    // Arrastre táctil y con ratón
+    // Arrastre con botón central o derecho y táctil en móvil
     var dragging = false;
     var lastX = 0;
     var lastY = 0;
     canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     canvas.addEventListener('mousedown', function (e) {
-      if (e.button === 0 || e.button === 1 || e.button === 2) {
+      if (e.button === 1 || e.button === 2) {
         dragging = true;
         lastX = e.clientX;
         lastY = e.clientY;
-        if (e.button !== 0) e.preventDefault();
+        e.preventDefault();
       }
     });
     window.addEventListener('mousemove', function (e) {
@@ -125,8 +117,8 @@ window.addEventListener('error', function (e) {
       vel.x = 0;
       vel.y = 0;
     });
-    window.addEventListener('mouseup', function () {
-      dragging = false;
+    window.addEventListener('mouseup', function (e) {
+      if (e.button === 1 || e.button === 2) dragging = false;
     });
 
     canvas.addEventListener('touchstart', function (e) {
@@ -138,7 +130,6 @@ window.addEventListener('error', function (e) {
         vel.y = 0;
       }
     }, { passive: true });
-
     canvas.addEventListener('touchmove', function (e) {
       if (!dragging || e.touches.length !== 1) return;
       var tx = e.touches[0].clientX;
@@ -152,7 +143,6 @@ window.addEventListener('error', function (e) {
       camera.x = camera.tx;
       camera.y = camera.ty;
     }, { passive: true });
-
     canvas.addEventListener('touchend', function () {
       dragging = false;
     }, { passive: true });
@@ -173,14 +163,6 @@ window.addEventListener('error', function (e) {
       camera.tx = camera.x;
       camera.ty = camera.y;
     }, { passive: false });
-
-    // Botón de mapa en móvil/táctil
-    var openMapBtn = document.getElementById('openMapBtn');
-    if (openMapBtn && hud && typeof hud.toggleWorldMap === 'function') {
-      openMapBtn.addEventListener('click', function () {
-        hud.toggleWorldMap();
-      });
-    }
 
     // Selección desde el mapa completo
     hud.onSelectWorldPosition = function (wx, wy) {
@@ -222,21 +204,49 @@ window.addEventListener('error', function (e) {
         revealFog(false);
       }
 
+      // 2. Actualizar hormigas y población
       if (ants) ants.update(dt, resources, null);
     }
 
-    function render(nowSec) {
+    function drawFallbackWorld() {
+      ctx.fillStyle = '#2a3b22';
+      ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+      var step = 200;
+      var x0 = Math.max(0, Math.floor((camera.x - camera.w / 2) / step) * step);
+      var x1 = Math.min(WORLD_SIZE, camera.x + camera.w / 2);
+      var y0 = Math.max(0, Math.floor((camera.y - camera.h / 2) / step) * step);
+      var y1 = Math.min(WORLD_SIZE, camera.y + camera.h / 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.lineWidth = 1 / camera.zoom;
+      ctx.beginPath();
+      for (var x = x0; x <= x1; x += step) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+      for (var y = y0; y <= y1; y += step) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+      ctx.stroke();
+      hud.drawZones(ctx, 1, true);
+      ctx.beginPath();
+      ctx.arc(nest.x, nest.y, 40, 0, Math.PI * 2);
+      ctx.fillStyle = '#e0b040';
+      ctx.fill();
+      var fog = hud.getFogCanvas();
+      if (fog) ctx.drawImage(fog, 0, 0, WORLD_SIZE, WORLD_SIZE);
+    }
+
+    function render() {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.fillStyle = '#0b100b';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
       if (world && typeof world.renderTerrain === 'function' && typeof world.renderFog === 'function') {
-        world.renderTerrain(ctx, camera, nowSec);
+        world.renderTerrain(ctx, camera, performance.now() / 1000);
         ctx.save();
         ctx.translate(viewW * 0.5, viewH * 0.5);
         ctx.scale(camera.zoom, camera.zoom);
         ctx.translate(-camera.x, -camera.y);
-        if (ants) ants.render(ctx, camera, nowSec);
+
+        // 3. Dibujar hormigas antes del marcador del foco/explorador
+        if (ants) ants.render(ctx, camera, performance.now() / 1000);
+
+        // Marcador del foco/explorador
         ctx.beginPath();
         ctx.arc(focus.x, focus.y, 10 / camera.zoom, 0, Math.PI * 2);
         ctx.fillStyle = '#ff4040';
@@ -246,11 +256,25 @@ window.addEventListener('error', function (e) {
         ctx.stroke();
         ctx.restore();
         world.renderFog(ctx, camera);
-      } else if (world && typeof world.render === 'function') {
-        world.render(ctx, camera, nowSec);
-      }
+      } else {
+        ctx.setTransform(dpr * camera.zoom, 0, 0, dpr * camera.zoom,
+          dpr * (viewW / 2 - camera.x * camera.zoom),
+          dpr * (viewH / 2 - camera.y * camera.zoom));
+        if (world && typeof world.render === 'function') world.render(ctx, camera);
+        else if (world && typeof world.draw === 'function') world.draw(ctx, camera);
+        else drawFallbackWorld();
 
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
+        if (ants) ants.render(ctx, camera, performance.now() / 1000);
+
+        ctx.beginPath();
+        ctx.arc(focus.x, focus.y, 10 / camera.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff4040';
+        ctx.fill();
+        ctx.lineWidth = 2 / camera.zoom;
+        ctx.strokeStyle = '#ffffff';
+        ctx.stroke();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      }
     }
 
     var last = performance.now();
@@ -262,7 +286,7 @@ window.addEventListener('error', function (e) {
       if (dt < 0) dt = 0;
 
       update(dt);
-      render(now / 1000);
+      render();
 
       var zone = world && typeof world.getZoneAt === 'function' ? world.getZoneAt(focus.x, focus.y) : null;
       hud.updateResources(resources, zone);
